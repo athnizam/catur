@@ -77,8 +77,36 @@ const server = http.createServer(async (req, res) => {
   if (req.url?.split('?')[0] === '/api/ws.js' && new URL(req.url, 'http://localhost').searchParams.get('health') === '1') {
     try {
       const pong = await redisCommand('PING');
-      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-      res.end(JSON.stringify({ ok: pong === 'PONG', service: 'chess-ws', redis: pong === 'PONG' ? 'connected' : 'unexpected-response' }));
+      const probeKey = `chess:health:${crypto.randomUUID()}`;
+      let roomHashRoundTrip = false;
+      let hgetallShape = 'unknown';
+      try {
+        await redisCommand('HSET', probeKey,
+          'code', 'HEALTH1',
+          'hostId', 'health-probe',
+          'hostName', 'Health Check',
+          'guestId', '',
+          'guestName', '',
+          'colorPref', 'random',
+          'timeControl', '{}',
+          'isPublic', '1',
+          'transport', 'ws'
+        );
+        const rawRoom = await redisCommand('HGETALL', probeKey);
+        hgetallShape = Array.isArray(rawRoom) ? 'array' : typeof rawRoom;
+        roomHashRoundTrip = parseRoom(rawRoom)?.code === 'HEALTH1';
+      } finally {
+        await redisCommand('DEL', probeKey).catch(() => {});
+      }
+      const ok = pong === 'PONG' && roomHashRoundTrip;
+      res.writeHead(ok ? 200 : 503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({
+        ok,
+        service: 'chess-ws',
+        redis: pong === 'PONG' ? 'connected' : 'unexpected-response',
+        roomHashRoundTrip,
+        hgetallShape
+      }));
     } catch (error) {
       res.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(JSON.stringify({ ok: false, service: 'chess-ws', redis: 'unavailable', error: error.message }));
