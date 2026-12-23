@@ -39,7 +39,7 @@ export class MultiplayerClient {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const path = location.hostname === 'localhost' || location.hostname === '127.0.0.1'
       ? ''
-      : '/api/ws';
+      : '/api/ws.js';
     return `${proto}//${location.host}${path}`;
   }
 
