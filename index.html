@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grandmaster Chess Studio</title>
+  <link rel="stylesheet" href="styles/main.css" />
+  <link rel="stylesheet" href="styles/board.css" />
+  <link rel="stylesheet" href="styles/modals.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Studio Header -->
+    <header class="studio-header">
+      <div class="brand">
+        <div class="brand-crest" aria-hidden="true">♞</div>
+        <div>
+          <h1 class="brand-title">Grandmaster Chess Studio</h1>
+          <span class="brand-sub">Engine • Analysis • WebRTC/WS • Tournaments</span>
+        </div>
+      </div>
+
+      <nav class="mode-nav" aria-label="Game Modes">
+        <button type="button" class="mode-pill active" data-mode="ai">Play AI</button>
+        <button type="button" class="mode-pill" data-mode="local">Pass &amp; Play</button>
+        <button type="button" class="mode-pill" data-mode="online">Online Arena</button>
+        <button type="button" class="mode-pill" data-mode="tournament">Tournament</button>
+        <button type="button" class="mode-pill" data-mode="analysis">Analysis Board</button>
+      </nav>
+
+      <div class="header-actions">
+        <select id="boardThemeSelect" class="header-select" title="Board Theme" aria-label="Board Theme">
+          <option value="walnut">Walnut &amp; Maple</option>
+          <option value="rosewood">Classic Rosewood</option>
+          <option value="marble">Carrara Marble</option>
+          <option value="tournament">Tournament Green</option>
+          <option value="obsidian">Obsidian &amp; Brass</option>
+        </select>
+        <button type="button" class="btn btn-sm" id="btnSoundToggle" title="Toggle Sound">🔊 Sound</button>
+        <button type="button" class="btn btn-sm" id="btnFlipBoard" title="Flip Board (F)">⇅ Flip</button>
+        <button type="button" class="btn btn-sm" id="btnOpenImport" title="Import PGN or FEN">📥 Import</button>
+        <button type="button" class="btn btn-sm btn-gold" id="btnNewGame">✦ New Game</button>
+      </div>
+    </header>
+
+    <!-- Toast Notification Banner -->
+    <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+    <!-- Main Studio Workspace -->
+    <main class="studio-workspace">
+      <!-- Left Column: Eval Bar + Board + Player Cards + Clocks -->
+      <section class="board-stage">
+        <div id="tournamentMatchBanner" class="trn-live-banner hidden"></div>
+
+        <div class="board-with-eval">
+          <!-- Vertical Evaluation Bar -->
+          <div class="eval-bar-shell" title="Engine Evaluation">
+            <div class="eval-bar-track">
+              <div class="eval-bar-fill" id="evalBarFill" style="height:50%;"></div>
+              <span class="eval-bar-score" id="evalBarScore">0.0</span>
+            </div>
+          </div>
+
+          <div class="board-column">
+            <!-- Top Player Bar -->
+            <div class="player-bar" id="topPlayerBar">
+              <div class="player-ident">
+                <div class="player-avatar" id="topAvatar">🤖</div>
+                <div class="player-details">
+                  <div class="player-name-row">
+                    <strong id="topPlayerName">Intermediate AI</strong>
+                    <span class="rating-pill" id="topPlayerRating">1450</span>
+                    <span class="thinking-badge hidden" id="topThinkingBadge">Thinking...</span>
+                  </div>
+                  <div class="captured-row" id="topCapturedRow"></div>
+                </div>
+              </div>
+              <div class="chess-clock" id="topClock">5:00</div>
+            </div>
+
+            <!-- Chessboard Mount -->
+            <div id="boardMount" class="board-mount"></div>
+
+            <!-- Game Result Overlay Banner -->
+            <div id="gameStatusBanner" class="game-status-bar">
+              <span id="gameStatusText">White to move</span>
+              <div id="gameBannerActions" class="btn-row"></div>
+            </div>
+
+            <!-- Bottom Player Bar -->
+            <div class="player-bar" id="bottomPlayerBar">
+              <div class="player-ident">
+                <div class="player-avatar" id="bottomAvatar">👤</div>
+                <div class="player-details">
+                  <div class="player-name-row">
+                    <strong id="bottomPlayerName">You (White)</strong>
+                    <span class="rating-pill" id="bottomPlayerRating">Human</span>
+                    <span class="thinking-badge hidden" id="bottomThinkingBadge">Thinking...</span>
+                  </div>
+                  <div class="captured-row" id="bottomCapturedRow"></div>
+                </div>
+              </div>
+              <div class="chess-clock" id="bottomClock">5:00</div>
+            </div>
+
+            <!-- Quick Match Controls -->
+            <div class="board-controls-bar">
+              <button type="button" class="btn btn-sm" id="btnTakeback" title="Undo last move">↩ Takeback</button>
+              <button type="button" class="btn btn-sm" id="btnHint" title="Show Best Move Arrow">💡 Hint</button>
+              <button type="button" class="btn btn-sm" id="btnPauseClock" title="Pause / Resume Clock">⏸ Pause</button>
+              <button type="button" class="btn btn-sm" id="btnOfferDraw" title="Offer / Claim Draw">½ Draw</button>
+              <button type="button" class="btn btn-sm btn-danger" id="btnResign" title="Resign Game">🏳 Resign</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Studio Deck -->
+      <aside class="studio-deck">
+        <div class="deck-tabs" role="tablist">
+          <button type="button" class="deck-tab active" data-tab="notation">Notation &amp; Setup</button>
+          <button type="button" class="deck-tab" data-tab="analysis">Analysis</button>
+          <button type="button" class="deck-tab" data-tab="patterns">Openings &amp; Patterns</button>
+          <button type="button" class="deck-tab" data-tab="online">Online</button>
+          <button type="button" class="deck-tab" data-tab="tournament">Tournament</button>
+        </div>
+
+        <!-- TAB 1: Notation & Game Setup -->
+        <div class="deck-pane active" id="pane-notation">
+          <div class="setup-box" id="gameSetupBox">
+            <div class="setup-grid">
+              <label>Time Control
+                <select id="timeControlSelect"></select>
+              </label>
+              <label id="aiLevelWrap">AI Difficulty
+                <select id="aiLevelSelect">
+                  <option value="1">1 • Novice (~450)</option>
+                  <option value="2">2 • Casual (~800)</option>
+                  <option value="3">3 • Club (~1150)</option>
+                  <option value="4" selected>4 • Intermediate (~1450)</option>
+                  <option value="5">5 • Advanced (~1750)</option>
+                  <option value="6">6 • Master (~2050+)</option>
+                </select>
+              </label>
+              <label id="playAsWrap">Play As
+                <select id="playAsSelect">
+                  <option value="w" selected>White</option>
+                  <option value="b">Black</option>
+                  <option value="random">Random</option>
+                </select>
+              </label>
+            </div>
+            <div id="customClockRow" class="custom-clock-row hidden">
+              <label>Minutes <input type="number" id="customMinInput" min="1" max="180" value="10" /></label>
+              <label>Increment (s) <input type="number" id="customIncInput" min="0" max="60" value="5" /></label>
+              <button type="button" class="btn btn-xs btn-primary" id="btnApplyCustomClock">Apply</button>
+            </div>
+          </div>
+
+          <!-- Opening Header -->
+          <div id="openingBanner" class="opening-banner"></div>
+
+          <!-- Move List -->
+          <div id="moveListContainer" class="move-list-container"></div>
+
+          <!-- History Navigation & PGN Export -->
+          <div class="notation-footer">
+            <div class="nav-btn-group">
+              <button type="button" class="btn btn-sm" id="btnNavStart" title="First Move (Home)">|&lt;</button>
+              <button type="button" class="btn btn-sm" id="btnNavPrev" title="Previous Move (Left)">&lt;</button>
+              <button type="button" class="btn btn-sm" id="btnNavNext" title="Next Move (Right)">&gt;</button>
+              <button type="button" class="btn btn-sm" id="btnNavEnd" title="Live Position (End)">&gt;|</button>
+              <button type="button" class="btn btn-sm" id="btnAutoReplay" title="Auto-Replay Moves">▶</button>
+            </div>
+            <div class="pgn-actions-row">
+              <label class="checkbox-inline"><input type="checkbox" id="chkPgnEval" checked /> Eval Tags</label>
+              <button type="button" class="btn btn-xs" id="btnCopyPgn">Copy PGN</button>
+              <button type="button" class="btn btn-xs btn-primary" id="btnDownloadPgn">Download .pgn</button>
+              <button type="button" class="btn btn-xs" id="btnCopyFen">Copy FEN</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: Analysis & Move Evaluation -->
+        <div class="deck-pane" id="pane-analysis">
+          <div class="analysis-toolbar">
+            <label class="checkbox-inline">
+              <input type="checkbox" id="chkLiveEngine" /> Live Engine Evaluation
+            </label>
+            <div class="btn-row">
+              <button type="button" class="btn btn-sm" id="btnEvalPosition">Evaluate Position</button>
+              <button type="button" class="btn btn-sm btn-gold" id="btnAnalyzeFullGame">Analyze Full Game</button>
+            </div>
+          </div>
+          <div id="analysisProgress" class="analysis-progress hidden"></div>
+          <div class="analysis-card">
+            <h4>Engine Lines (Top 3)</h4>
+            <div id="pvContainer"></div>
+          </div>
+          <div class="analysis-card">
+            <h4>Evaluation Graph (Click ply to inspect)</h4>
+            <div id="evalGraphContainer"></div>
+          </div>
+          <div class="analysis-card">
+            <h4>Accuracy &amp; Move Quality</h4>
+            <div id="analysisSummaryContainer"></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: Openings & Patterns Recognition -->
+        <div class="deck-pane" id="pane-patterns">
+          <div id="openingExplorerMount"></div>
+          <div id="patternsMount" class="patterns-mount"></div>
+        </div>
+
+        <!-- TAB 4: Online Play (WebSocket & WebRTC) -->
+        <div class="deck-pane" id="pane-online">
+          <div id="onlineMount"></div>
+        </div>
+
+        <!-- TAB 5: Tournament Mode -->
+        <div class="deck-pane" id="pane-tournament">
+          <div id="tournamentMount"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Import PGN / FEN Modal -->
+  <div id="importModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="importModalTitle">Import PGN or FEN</h3>
+        <button type="button" class="btn btn-xs btn-ghost" id="btnCloseImportModal">✕</button>
+      </div>
+      <p class="muted-hint">Paste a standard FEN string or full PGN game below to inspect, play, or analyze.</p>
+      <textarea id="importTextArea" rows="7" placeholder="Paste PGN (e.g. 1. e4 e5 2. Nf3 Nc6 ...) or FEN string..."></textarea>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-sm" id="btnLoadSampleGame">Load Immortal Sample PGN</button>
+        <div class="btn-row">
+          <button type="button" class="btn btn-sm" id="btnImportFen">Load as FEN</button>
+          <button type="button" class="btn btn-gold btn-sm" id="btnImportPgn">Load as PGN</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

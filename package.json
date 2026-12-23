@@ -1,0 +1,13 @@
+{
+  "name": "grandmaster-chess-studio",
+  "version": "1.0.0",
+  "description": "Feature-rich HTML5, CSS3, and JavaScript chess application with AI, analysis, openings, patterns, online WebSocket/WebRTC play, and tournaments",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
