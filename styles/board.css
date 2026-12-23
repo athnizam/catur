@@ -412,8 +412,11 @@
 }
 
 .piece-svg {
-  width: 100%;
-  height: 100%;
+  /* Let the SVG artwork use more of each square without changing hitboxes. */
+  width: 116%;
+  height: 116%;
+  max-width: none;
+  flex: 0 0 116%;
   filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.42));
 }
 
