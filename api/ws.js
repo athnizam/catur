@@ -34,18 +34,35 @@ function safeName(value, fallback) {
 
 function parseRoom(raw) {
   if (!raw || typeof raw !== 'object') return null;
+
+  // Upstash REST HGETALL returns a flat [field, value, ...] array.
+  // Normalize it while also accepting object-shaped responses.
+  const fields = Array.isArray(raw)
+    ? Object.fromEntries(
+        Array.from({ length: Math.floor(raw.length / 2) }, (_, index) => [
+          String(raw[index * 2]),
+          String(raw[index * 2 + 1] ?? '')
+        ])
+      )
+    : raw;
+
+  if (!fields.code || !fields.hostId) return null;
+
+  let timeControl = {};
+  try {
+    timeControl = JSON.parse(fields.timeControl || '{}');
+  } catch {}
+
   return {
-    code: raw.code,
-    hostId: raw.hostId,
-    hostName: raw.hostName,
-    guestId: raw.guestId || '',
-    guestName: raw.guestName || '',
-    colorPref: raw.colorPref || 'random',
-    timeControl: (() => {
-      try { return JSON.parse(raw.timeControl || '{}'); } catch { return {}; }
-    })(),
-    isPublic: raw.isPublic === '1',
-    transport: raw.transport || 'ws'
+    code: fields.code,
+    hostId: fields.hostId,
+    hostName: fields.hostName || 'Player',
+    guestId: fields.guestId || '',
+    guestName: fields.guestName || '',
+    colorPref: fields.colorPref || 'random',
+    timeControl,
+    isPublic: fields.isPublic === '1',
+    transport: fields.transport || 'ws'
   };
 }
 
