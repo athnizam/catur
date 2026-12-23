@@ -110,7 +110,7 @@ export class ChessBoard {
 
     let nextCastling = 0;
     if (parts[2] !== '-') {
-      if (!/^(?!.*(.).*\\1)[KQkq]+$/.test(parts[2])) {
+      if (!/^[KQkq]+$/.test(parts[2]) || new Set(parts[2]).size !== parts[2].length) {
         throw new Error(`Invalid FEN castling field in "${fen}"`);
       }
       for (const ch of parts[2]) {
