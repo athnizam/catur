@@ -80,8 +80,9 @@ const server = http.createServer(async (req, res) => {
       const probeKey = `chess:health:${crypto.randomUUID()}`;
       let roomHashRoundTrip = false;
       let hgetallShape = 'unknown';
+      let hsetFieldsAdded = 0;
       try {
-        const hsetFieldsAdded = await redisCommand('HSET', probeKey,
+        hsetFieldsAdded = await redisCommand('HSET', probeKey,
           'code', 'HEALTH1',
           'hostId', 'health-probe',
           'hostName', 'Health Check',
