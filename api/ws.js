@@ -93,7 +93,9 @@ const server = http.createServer(async (req, res) => {
           'transport', 'ws'
         );
         const rawRoom = await redisCommand('HGETALL', probeKey);
-        hgetallShape = Array.isArray(rawRoom) ? 'array' : typeof rawRoom;
+        hgetallShape = Array.isArray(rawRoom)
+          ? `array:${rawRoom.length}:${rawRoom.slice(0, 4).map((value) => typeof value).join(',')}`
+          : typeof rawRoom;
         roomHashRoundTrip = parseRoom(rawRoom)?.code === 'HEALTH1';
       } finally {
         await redisCommand('DEL', probeKey).catch(() => {});
