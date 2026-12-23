@@ -1,5 +1,5 @@
 // Unified Online Multiplayer Client supporting:
-// 1. WebSocket Rooms (via server.js)
+// 1. WebSocket Rooms (via server.js or Vercel /api/ws)
 // 2. WebRTC DataChannel P2P (Auto-signaled over WebSocket OR Serverless Manual Copy/Paste SDP)
 
 const ICE_SERVERS = [
@@ -32,14 +32,15 @@ export class MultiplayerClient {
 
   emit(event, data) {
     const set = this.listeners.get(event);
-    if (set) {
-      for (const fn of set) fn(data);
-    }
+    if (set) for (const fn of set) fn(data);
   }
 
   getDefaultWsUrl() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${proto}//${location.host}`;
+    const path = location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+      ? ''
+      : '/api/ws.js';
+    return `${proto}//${location.host}${path}`;
   }
 
   connectWS(url = this.getDefaultWsUrl()) {
@@ -60,9 +61,9 @@ export class MultiplayerClient {
         if (!settled) {
           settled = true;
           try { ws.close(); } catch {}
-          reject(new Error('WebSocket server unreachable (static hosting? Use Manual WebRTC P2P).'));
+          reject(new Error('WebSocket server unreachable. Check the online server and try again.'));
         }
-      }, 3500);
+      }, 5000);
 
       ws.onopen = () => {
         clearTimeout(timer);
@@ -75,12 +76,7 @@ export class MultiplayerClient {
       };
 
       ws.onmessage = (ev) => {
-        try {
-          const msg = JSON.parse(ev.data);
-          this._handleWsMessage(msg);
-        } catch {
-          // Ignore malformed server message
-        }
+        try { this._handleWsMessage(JSON.parse(ev.data)); } catch {}
       };
 
       ws.onerror = () => {
@@ -97,7 +93,7 @@ export class MultiplayerClient {
         clearTimeout(timer);
         this.wsConnected = false;
         this.emit('ws_close', {});
-        if (this.state === 'waiting') {
+        if (this.state === 'waiting' || this.state === 'connected') {
           this.state = 'idle';
           this.emit('status', { state: 'idle', message: 'Disconnected from Arena server' });
         }
@@ -129,12 +125,8 @@ export class MultiplayerClient {
     this.playerName = playerName || 'Player';
     this.transport = transport;
     return this._sendWS({
-      type: 'create_room',
-      playerName: this.playerName,
-      colorPref,
-      timeControl,
-      isPublic,
-      transport
+      type: 'create_room', playerName: this.playerName, colorPref,
+      timeControl, isPublic, transport
     });
   }
 
@@ -159,9 +151,7 @@ export class MultiplayerClient {
 
   _handleWsMessage(msg) {
     switch (msg.type) {
-      case 'rooms_list':
-        this.emit('rooms', msg.rooms || []);
-        break;
+      case 'rooms_list': this.emit('rooms', msg.rooms || []); break;
       case 'room_created':
         this.roomCode = msg.code;
         this.role = 'host';
@@ -186,21 +176,15 @@ export class MultiplayerClient {
           this.emit('status', { state: 'connected', message: `Connected vs ${msg.opponentName} (WebSocket)` });
         }
         break;
-      case 'signal':
-        this._handleRemoteSignal(msg.signal);
-        break;
+      case 'signal': this._handleRemoteSignal(msg.signal); break;
       case 'peer_disconnected':
         this.emit('peer_disconnected', msg);
         this.state = 'idle';
+        this.roomCode = null;
         this.emit('status', { state: 'disconnected', message: `${msg.name || 'Opponent'} disconnected` });
         break;
-      case 'error':
-        this.emit('error', msg.message || 'Server error');
-        break;
-      default:
-        // Game messages over WS
-        this._handleIncomingGamePacket(msg);
-        break;
+      case 'error': this.emit('error', msg.message || 'Server error'); break;
+      default: this._handleIncomingGamePacket(msg);
     }
   }
 
@@ -215,23 +199,10 @@ export class MultiplayerClient {
       case 'rematch_request': this.emit('rematch_request', msg); break;
       case 'rematch_accept': this.emit('rematch_accept', msg); break;
       case 'chat': this.emit('chat', msg); break;
-      case 'webrtc_hello':
-        if (this.transport === 'webrtc-manual' && msg.opponentName) {
-          this.opponentName = msg.opponentName;
-          this.emit('matched', {
-            code: 'P2P-DIRECT',
-            color: this.localColor,
-            yourName: this.playerName,
-            opponentName: this.opponentName,
-            timeControl: msg.timeControl,
-            transport: 'webrtc-manual'
-          });
-        }
-        break;
+      case 'webrtc_hello': break;
     }
   }
 
-  // Send gameplay packet over active transport (WebRTC DataChannel or WebSocket)
   sendPacket(packet) {
     if ((this.transport === 'webrtc' || this.transport === 'webrtc-manual') &&
         this.dc && this.dc.readyState === 'open') {
@@ -241,48 +212,20 @@ export class MultiplayerClient {
     return this._sendWS(packet);
   }
 
-  sendMove(moveData) {
-    return this.sendPacket({ type: 'move', ...moveData });
-  }
-
-  sendResign() {
-    return this.sendPacket({ type: 'resign' });
-  }
-
-  sendDrawOffer() {
-    return this.sendPacket({ type: 'offer_draw' });
-  }
-
-  sendDrawAccept() {
-    return this.sendPacket({ type: 'accept_draw' });
-  }
-
-  sendDrawDecline() {
-    return this.sendPacket({ type: 'decline_draw' });
-  }
-
-  sendRematchRequest() {
-    return this.sendPacket({ type: 'rematch_request' });
-  }
-
-  sendRematchAccept() {
-    return this.sendPacket({ type: 'rematch_accept' });
-  }
-
+  sendMove(moveData) { return this.sendPacket({ type: 'move', ...moveData }); }
+  sendResign() { return this.sendPacket({ type: 'resign' }); }
+  sendDrawOffer() { return this.sendPacket({ type: 'offer_draw' }); }
+  sendDrawAccept() { return this.sendPacket({ type: 'accept_draw' }); }
+  sendDrawDecline() { return this.sendPacket({ type: 'decline_draw' }); }
+  sendRematchRequest() { return this.sendPacket({ type: 'rematch_request' }); }
+  sendRematchAccept() { return this.sendPacket({ type: 'rematch_accept' }); }
   sendChat(text) {
     return this.sendPacket({ type: 'chat', text: String(text).slice(0, 300), sender: this.playerName });
   }
 
-  // --- WebRTC Setup (Auto-signaled over WS) ---
   _closePeerConnection() {
-    if (this.dc) {
-      try { this.dc.close(); } catch {}
-      this.dc = null;
-    }
-    if (this.pc) {
-      try { this.pc.close(); } catch {}
-      this.pc = null;
-    }
+    if (this.dc) { try { this.dc.close(); } catch {} this.dc = null; }
+    if (this.pc) { try { this.pc.close(); } catch {} this.pc = null; }
   }
 
   _wireDataChannel(dc, onOpenCallback) {
@@ -292,10 +235,7 @@ export class MultiplayerClient {
       if (onOpenCallback) onOpenCallback();
     };
     dc.onmessage = (ev) => {
-      try {
-        const msg = JSON.parse(ev.data);
-        this._handleIncomingGamePacket(msg);
-      } catch {}
+      try { this._handleIncomingGamePacket(JSON.parse(ev.data)); } catch {}
     };
     dc.onclose = () => {
       if (this.state === 'connected') {
@@ -306,32 +246,25 @@ export class MultiplayerClient {
     };
   }
 
-  async _startAutoWebRTC(matchInfo) {
+  _startAutoWebRTC(matchInfo) {
     this._closePeerConnection();
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     this.pc = pc;
-
     pc.onicecandidate = (ev) => {
-      if (ev.candidate) {
-        this._sendWS({ type: 'signal', signal: { kind: 'ice', candidate: ev.candidate } });
-      }
+      if (ev.candidate) this._sendWS({ type: 'signal', signal: { kind: 'ice', candidate: ev.candidate } });
     };
-
     const onDcReady = () => {
       this.emit('matched', matchInfo);
       this.emit('status', { state: 'connected', message: `P2P WebRTC connected vs ${matchInfo.opponentName}` });
     };
-
     if (this.role === 'host') {
       const dc = pc.createDataChannel('chess-sync', { ordered: true });
       this._wireDataChannel(dc, onDcReady);
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      this._sendWS({ type: 'signal', signal: { kind: 'sdp', sdp: pc.localDescription } });
+      pc.createOffer().then((offer) => pc.setLocalDescription(offer)).then(() => {
+        this._sendWS({ type: 'signal', signal: { kind: 'sdp', sdp: pc.localDescription } });
+      }).catch((err) => this.emit('error', `WebRTC setup failed: ${err.message}`));
     } else {
-      pc.ondatachannel = (ev) => {
-        this._wireDataChannel(ev.channel, onDcReady);
-      };
+      pc.ondatachannel = (ev) => this._wireDataChannel(ev.channel, onDcReady);
     }
   }
 
@@ -353,22 +286,16 @@ export class MultiplayerClient {
     }
   }
 
-  // --- Serverless Manual WebRTC P2P (Copy/Paste compressed SDP tokens) ---
   _waitForIceComplete(pc, timeoutMs = 2500) {
     return new Promise((resolve) => {
-      if (pc.iceGatheringState === 'complete') {
-        resolve();
-        return;
-      }
+      if (pc.iceGatheringState === 'complete') return resolve();
       const done = () => {
-        clearTimeout(t);
+        clearTimeout(timer);
         pc.removeEventListener('icegatheringstatechange', check);
         resolve();
       };
-      const check = () => {
-        if (pc.iceGatheringState === 'complete') done();
-      };
-      const t = setTimeout(done, timeoutMs);
+      const check = () => { if (pc.iceGatheringState === 'complete') done(); };
+      const timer = setTimeout(done, timeoutMs);
       pc.addEventListener('icegatheringstatechange', check);
     });
   }
@@ -379,7 +306,6 @@ export class MultiplayerClient {
     this.role = 'host';
     this.playerName = playerName || 'Host';
     this.localColor = color;
-
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     this.pc = pc;
     const dc = pc.createDataChannel('chess-sync', { ordered: true });
@@ -387,18 +313,12 @@ export class MultiplayerClient {
       dc.send(JSON.stringify({ type: 'webrtc_hello', opponentName: this.playerName, timeControl }));
       this.emit('status', { state: 'connected', message: 'P2P WebRTC connected (Direct)!' });
     });
-
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     await this._waitForIceComplete(pc);
-
-    const payload = {
-      sdp: pc.localDescription,
-      hostName: this.playerName,
-      hostColor: color,
-      timeControl
-    };
-    return btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+    return btoa(unescape(encodeURIComponent(JSON.stringify({
+      sdp: pc.localDescription, hostName: this.playerName, hostColor: color, timeControl
+    }))));
   }
 
   async acceptManualOffer(offerToken, { playerName }) {
@@ -409,35 +329,26 @@ export class MultiplayerClient {
     this.playerName = playerName || 'Guest';
     this.opponentName = decoded.hostName || 'Host';
     this.localColor = decoded.hostColor === 'w' ? 'b' : 'w';
-
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     this.pc = pc;
-
     pc.ondatachannel = (ev) => {
       this._wireDataChannel(ev.channel, () => {
         ev.channel.send(JSON.stringify({ type: 'webrtc_hello', opponentName: this.playerName }));
         this.emit('matched', {
-          code: 'P2P-DIRECT',
-          color: this.localColor,
-          yourName: this.playerName,
-          opponentName: this.opponentName,
-          timeControl: decoded.timeControl,
+          code: 'P2P-DIRECT', color: this.localColor, yourName: this.playerName,
+          opponentName: this.opponentName, timeControl: decoded.timeControl,
           transport: 'webrtc-manual'
         });
         this.emit('status', { state: 'connected', message: `P2P WebRTC connected vs ${this.opponentName}` });
       });
     };
-
     await pc.setRemoteDescription(new RTCSessionDescription(decoded.sdp));
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     await this._waitForIceComplete(pc);
-
-    const answerPayload = {
-      sdp: pc.localDescription,
-      guestName: this.playerName
-    };
-    return btoa(unescape(encodeURIComponent(JSON.stringify(answerPayload))));
+    return btoa(unescape(encodeURIComponent(JSON.stringify({
+      sdp: pc.localDescription, guestName: this.playerName
+    }))));
   }
 
   async completeManualAnswer(answerToken) {
