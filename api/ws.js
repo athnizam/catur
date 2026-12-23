@@ -68,7 +68,7 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocketServer({ server, path: '/api/ws', maxPayload: MAX_MESSAGE_BYTES });
 const peers = new Set();
-let streamCursor = '$';
+let streamCursor = '0-0';
 let pollTimer = null;
 let polling = false;
 
