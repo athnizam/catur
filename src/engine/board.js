@@ -54,60 +54,97 @@ export class ChessBoard {
   }
 
   loadFEN(fen) {
+    if (typeof fen !== 'string') throw new Error('Invalid FEN: expected a string');
     const parts = fen.trim().split(/\s+/);
-    if (parts.length < 4) {
+    if (parts.length < 4 || parts.length > 6 || !parts[0]) {
       throw new Error(`Invalid FEN: "${fen}"`);
     }
-
-    this.board.fill(EMPTY);
-    this.kingSq[WHITE] = -1;
-    this.kingSq[BLACK] = -1;
-    this.undoStack.length = 0;
 
     const rows = parts[0].split('/');
     if (rows.length !== 8) {
       throw new Error(`Invalid FEN rank count in "${fen}"`);
     }
 
+    // Parse into temporary state so a rejected FEN never partially mutates this board.
+    const nextBoard = new Uint8Array(128);
+    const nextKings = { [WHITE]: -1, [BLACK]: -1 };
+    let whiteKings = 0;
+    let blackKings = 0;
+
     for (let r = 0; r < 8; r++) {
       let f = 0;
       for (const ch of rows[r]) {
         if (ch >= '1' && ch <= '8') {
           f += Number(ch);
-        } else {
-          const piece = CHAR_TO_PIECE[ch];
-          if (!piece || f > 7) {
-            throw new Error(`Invalid FEN piece/square "${ch}" in "${fen}"`);
-          }
-          const sq = (r << 4) | f;
-          this.board[sq] = piece;
-          if ((piece & PIECE_MASK) === KING) {
-            this.kingSq[piece & COLOR_MASK] = sq;
-          }
-          f++;
+          if (f > 8) throw new Error(`Invalid FEN rank width in "${fen}"`);
+          continue;
         }
+        const piece = CHAR_TO_PIECE[ch];
+        if (!piece || f >= 8) {
+          throw new Error(`Invalid FEN piece/square "${ch}" in "${fen}"`);
+        }
+        const type = piece & PIECE_MASK;
+        if (type === PAWN && (r === 0 || r === 7)) {
+          throw new Error(`Invalid FEN pawn rank in "${fen}"`);
+        }
+        const sq = (r << 4) | f;
+        nextBoard[sq] = piece;
+        if (type === KING) {
+          nextKings[piece & COLOR_MASK] = sq;
+          if (piece & WHITE) whiteKings++;
+          else blackKings++;
+        }
+        f++;
       }
-      if (f !== 8) {
-        throw new Error(`Invalid FEN rank width in "${fen}"`);
-      }
+      if (f !== 8) throw new Error(`Invalid FEN rank width in "${fen}"`);
     }
 
-    this.turn = parts[1] === 'b' ? BLACK : WHITE;
+    if (whiteKings !== 1 || blackKings !== 1) {
+      throw new Error(`Invalid FEN: position must contain exactly one king of each color ("${fen}")`);
+    }
 
-    this.castling = 0;
+    if (parts[1] !== 'w' && parts[1] !== 'b') {
+      throw new Error(`Invalid FEN active color in "${fen}"`);
+    }
+    const nextTurn = parts[1] === 'b' ? BLACK : WHITE;
+
+    let nextCastling = 0;
     if (parts[2] !== '-') {
+      if (!/^(?!.*(.).*\\1)[KQkq]+$/.test(parts[2])) {
+        throw new Error(`Invalid FEN castling field in "${fen}"`);
+      }
       for (const ch of parts[2]) {
-        if (ch === 'K') this.castling |= CASTLE_WK;
-        else if (ch === 'Q') this.castling |= CASTLE_WQ;
-        else if (ch === 'k') this.castling |= CASTLE_BK;
-        else if (ch === 'q') this.castling |= CASTLE_BQ;
+        if (ch === 'K') nextCastling |= CASTLE_WK;
+        else if (ch === 'Q') nextCastling |= CASTLE_WQ;
+        else if (ch === 'k') nextCastling |= CASTLE_BK;
+        else if (ch === 'q') nextCastling |= CASTLE_BQ;
       }
     }
 
-    this.epSquare = parts[3] === '-' ? -1 : algToSq(parts[3]);
-    this.halfmoveClock = parts[4] ? Math.max(0, parseInt(parts[4], 10) || 0) : 0;
-    this.fullmoveNumber = parts[5] ? Math.max(1, parseInt(parts[5], 10) || 1) : 1;
+    const nextEpSquare = parts[3] === '-' ? -1 : algToSq(parts[3]);
+    if (parts[3] !== '-') {
+      const expectedRank = nextTurn === WHITE ? 2 : 5;
+      if (!Number.isInteger(nextEpSquare) || nextEpSquare < 0 ||
+          rankOf(nextEpSquare) !== expectedRank || nextBoard[nextEpSquare] !== EMPTY) {
+        throw new Error(`Invalid FEN en-passant square in "${fen}"`);
+      }
+    }
 
+    const halfmoveClock = parts[4] === undefined ? 0 : Number(parts[4]);
+    const fullmoveNumber = parts[5] === undefined ? 1 : Number(parts[5]);
+    if (!Number.isSafeInteger(halfmoveClock) || halfmoveClock < 0 ||
+        !Number.isSafeInteger(fullmoveNumber) || fullmoveNumber < 1) {
+      throw new Error(`Invalid FEN move counters in "${fen}"`);
+    }
+
+    this.board.set(nextBoard);
+    this.kingSq = nextKings;
+    this.turn = nextTurn;
+    this.castling = nextCastling;
+    this.epSquare = nextEpSquare;
+    this.halfmoveClock = halfmoveClock;
+    this.fullmoveNumber = fullmoveNumber;
+    this.undoStack.length = 0;
     this._recomputeHash();
   }
 
