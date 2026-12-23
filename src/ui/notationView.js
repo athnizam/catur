@@ -64,7 +64,17 @@ export class NotationView {
 
     const activeEl = this.listEl.querySelector('.move-cell.is-active');
     if (activeEl) {
-      activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      // Keep the active move visible inside the notation panel only.
+      // Element.scrollIntoView() can scroll the entire mobile page, moving the board.
+      const listRect = this.listEl.getBoundingClientRect();
+      const activeRect = activeEl.getBoundingClientRect();
+      const nextTop = this.listEl.scrollTop + activeRect.top - listRect.top;
+      const nextBottom = nextTop + activeRect.height;
+      if (nextTop < this.listEl.scrollTop) {
+        this.listEl.scrollTop = nextTop;
+      } else if (nextBottom > this.listEl.scrollTop + this.listEl.clientHeight) {
+        this.listEl.scrollTop = nextBottom - this.listEl.clientHeight;
+      }
     }
   }
 
