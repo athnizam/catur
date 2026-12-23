@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "builds": [
     {
-      "src": "api/*.js",
+      "src": "api/ws.js",
       "use": "@vercel/node"
     },
     {
