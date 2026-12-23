@@ -56,14 +56,20 @@ function createRoomCode() {
   return code;
 }
 
-const server = http.createServer((req, res) => {
-  if (req.url?.split('?')[0] === '/health') {
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, service: 'chess-ws' }));
+const server = http.createServer(async (req, res) => {
+  if (req.url?.split('?')[0] === '/api/ws.js' && new URL(req.url, 'http://localhost').searchParams.get('health') === '1') {
+    try {
+      const pong = await redisCommand('PING');
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({ ok: pong === 'PONG', service: 'chess-ws', redis: pong === 'PONG' ? 'connected' : 'unexpected-response' }));
+    } catch (error) {
+      res.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({ ok: false, service: 'chess-ws', redis: 'unavailable', error: error.message }));
+    }
     return;
   }
   res.writeHead(426, { 'content-type': 'text/plain' });
-  res.end('WebSocket endpoint. Connect using /api/ws.');
+  res.end('WebSocket endpoint. Connect using /api/ws.js.');
 });
 
 const wss = new WebSocketServer({ server, path: '/api/ws.js', maxPayload: MAX_MESSAGE_BYTES });
