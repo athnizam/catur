@@ -81,12 +81,10 @@ const server = http.createServer(async (req, res) => {
       let roomHashRoundTrip = false;
       let hgetallShape = 'unknown';
       try {
-        await redisCommand('HSET', probeKey,
+        const hsetFieldsAdded = await redisCommand('HSET', probeKey,
           'code', 'HEALTH1',
           'hostId', 'health-probe',
           'hostName', 'Health Check',
-          'guestId', '',
-          'guestName', '',
           'colorPref', 'random',
           'timeControl', '{}',
           'isPublic', '1',
@@ -96,7 +94,7 @@ const server = http.createServer(async (req, res) => {
         hgetallShape = Array.isArray(rawRoom)
           ? `array:${rawRoom.length}:${rawRoom.slice(0, 4).map((value) => typeof value).join(',')}`
           : typeof rawRoom;
-        roomHashRoundTrip = parseRoom(rawRoom)?.code === 'HEALTH1';
+        roomHashRoundTrip = Number(hsetFieldsAdded) > 0 && parseRoom(rawRoom)?.code === 'HEALTH1';
       } finally {
         await redisCommand('DEL', probeKey).catch(() => {});
       }
@@ -107,7 +105,8 @@ const server = http.createServer(async (req, res) => {
         service: 'chess-ws',
         redis: pong === 'PONG' ? 'connected' : 'unexpected-response',
         roomHashRoundTrip,
-        hgetallShape
+        hgetallShape,
+        hsetFieldsAdded
       }));
     } catch (error) {
       res.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -226,7 +225,6 @@ async function handleMessage(peer, message) {
     await redisCommand(
       'HSET', key,
       'code', code, 'hostId', peer.id, 'hostName', peer.name,
-      'guestId', '', 'guestName', '',
       'colorPref', colorPref, 'timeControl', JSON.stringify(timeControl),
       'isPublic', room.isPublic ? '1' : '0', 'transport', transport
     );
