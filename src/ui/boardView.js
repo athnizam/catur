@@ -416,6 +416,8 @@ export class BoardView {
     this.surfaceEl.addEventListener('contextmenu', (e) => e.preventDefault());
 
     this.surfaceEl.addEventListener('pointerdown', async (e) => {
+      // Prevent the mobile browser from turning a piece drag into page scrolling.
+      if (e.pointerType === 'touch') e.preventDefault();
       if (this.pendingPromo) {
         if (!e.target.closest('.promo-overlay')) {
           this.hidePromotion();
@@ -481,6 +483,7 @@ export class BoardView {
 
     window.addEventListener('pointermove', (e) => {
       if (!this.dragState) return;
+      if (e.pointerType === 'touch') e.preventDefault();
       const ds = this.dragState;
       const dist = Math.hypot(e.clientX - ds.startX, e.clientY - ds.startY);
       if (!ds.active && dist > 5) {
@@ -502,6 +505,7 @@ export class BoardView {
     });
 
     window.addEventListener('pointerup', async (e) => {
+      if (e.pointerType === 'touch') e.preventDefault();
       if (e.button === 2 && this.rightDragStart) {
         const endAlg = this._clientPosToAlg(e.clientX, e.clientY);
         const start = this.rightDragStart;
@@ -543,6 +547,18 @@ export class BoardView {
         this.selectedSq = null;
         this._updateSquareClasses();
       }
+    });
+
+    // A cancelled touch must never leave a piece visually detached.
+    window.addEventListener('pointercancel', () => {
+      if (!this.dragState) return;
+      const ds = this.dragState;
+      this.dragState = null;
+      ds.node.classList.remove('is-dragging');
+      const { col, row } = this._algToVisualCoords(ds.fromAlg);
+      ds.node.style.transition = '';
+      ds.node.style.transform = `translate3d(${col * 100}%, ${row * 100}%, 0)`;
+      this._updateSquareClasses();
     });
   }
 }
