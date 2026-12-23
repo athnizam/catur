@@ -73,7 +73,7 @@ let pollTimer = null;
 let polling = false;
 
 function send(peer, packet) {
-  if (peer.ws.readyState === peer.ws.OPEN) {
+  if (peer.ws.readyState === 1) {
     peer.ws.send(JSON.stringify(packet));
   }
 }
