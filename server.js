@@ -335,8 +335,10 @@ export function createChessServer(rootDir = __dirname) {
     }
 
     let relPath = urlPath === '/' ? 'index.html' : decodeURIComponent(urlPath).replace(/^\/+/, '');
-    const resolved = path.resolve(rootDir, relPath);
-    if (!resolved.startsWith(path.resolve(rootDir))) {
+    const rootPath = path.resolve(rootDir);
+    const resolved = path.resolve(rootPath, relPath);
+    const relativePath = path.relative(rootPath, resolved);
+    if (relativePath === '..' || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath)) {
       res.writeHead(403);
       res.end('Forbidden');
       return;
