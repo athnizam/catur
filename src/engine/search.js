@@ -175,24 +175,32 @@ export class SearchEngine {
 
     if (ply >= MAX_PLY - 1) return evaluate(board);
 
-    const standPat = evaluate(board);
-    if (standPat >= beta) return beta;
-    if (standPat > alpha) alpha = standPat;
+    const inCheck = board.inCheck();
+    // A checked side cannot "stand pat": every legal evasion must be searched.
+    const standPat = inCheck ? -INF : evaluate(board);
+    if (!inCheck) {
+      if (standPat >= beta) return beta;
+      if (standPat > alpha) alpha = standPat;
+    }
 
-    const moves = board.generatePseudoMoves(true);
+    const moves = board.generatePseudoMoves(!inCheck);
     const scores = this._scoreMoves(board, moves, 0, ply);
+    let legalCount = 0;
 
     for (let i = 0; i < moves.length; i++) {
       this._pickNextMove(moves, scores, i);
       const m = moves[i];
 
-      // Delta pruning for clearly losing captures
-      const cap = moveCaptured(m);
-      const promo = movePromo(m);
-      const gain = (cap ? SIMPLE_VALUE[cap & PIECE_MASK] : 0) + (promo ? SIMPLE_VALUE[promo] : 0);
-      if (standPat + gain + 200 < alpha && promo === 0) continue;
+      // Delta pruning is valid only when the side is not forced to evade check.
+      if (!inCheck) {
+        const cap = moveCaptured(m);
+        const promo = movePromo(m);
+        const gain = (cap ? SIMPLE_VALUE[cap & PIECE_MASK] : 0) + (promo ? SIMPLE_VALUE[promo] : 0);
+        if (standPat + gain + 200 < alpha && promo === 0) continue;
+      }
 
       if (!board.makeMove(m)) continue;
+      legalCount++;
       const score = -this._quiescence(board, -beta, -alpha, ply + 1);
       board.unmakeMove();
 
@@ -200,6 +208,8 @@ export class SearchEngine {
       if (score >= beta) return beta;
       if (score > alpha) alpha = score;
     }
+
+    if (inCheck && legalCount === 0) return -MATE_SCORE + ply;
     return alpha;
   }
 
